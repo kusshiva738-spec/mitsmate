@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1067468715351",
+    "project_id": "mits-mate",
+    "storage_bucket": "mits-mate.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067468715351:android:cf1daf34256b247379fa12",
+        "android_client_info": {
+          "package_name": "com.mitsmate.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCF8U0JgzMIiY-9u4uHbUgzfRZCGfEcygo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
