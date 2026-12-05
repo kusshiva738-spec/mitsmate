@@ -11,7 +11,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { FirebaseMessaging } from "@capacitor-firebase/messaging";
-
+import { LocalNotifications } from "@capacitor/local-notifications";
 declare global {
   interface Window {
     OneSignalDeferred: Array<(OneSignal: any) => void>;
@@ -148,6 +148,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function setupFCM() {
       try {
+        if (Capacitor.getPlatform() === "android") {
+  await LocalNotifications.createChannel({
+    id: "chai-notifications",
+    name: "Chai Connect Notifications",
+    description: "New Chai Connect invitations",
+    importance: 5,
+    sound: "default",
+    vibration: true,
+  });
+}
         // Token refresh
         track(
           await FirebaseMessaging.addListener("tokenReceived", async (e) => {
@@ -176,16 +186,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           )
         );
 
-        // Notification arrives while app is open
-        track(
-          await FirebaseMessaging.addListener(
-            "notificationReceived",
-            (event) => {
-              console.log("FOREGROUND NOTIFICATION:", event.notification);
-              // TODO: show an in-app toast/banner for the chess invite here
-            }
-          )
-        );
+      track(
+  await FirebaseMessaging.addListener(
+    "notificationReceived",
+    async (event) => {
+      console.log("FOREGROUND NOTIFICATION:", event.notification);
+
+      try {
+        const notification = event.notification;
+
+        // Android local notification permission
+        let permission = await LocalNotifications.checkPermissions();
+
+        if (permission.display !== "granted") {
+          permission = await LocalNotifications.requestPermissions();
+        }
+
+        if (permission.display !== "granted") {
+          console.log("LOCAL NOTIFICATION PERMISSION DENIED");
+          return;
+        }
+
+        await LocalNotifications.schedule({
+          notifications: [
+            {
+              id: Math.floor(Date.now() % 2147483647),
+              title: notification.title || "MITS-Mate",
+              body: notification.body || "You have a new notification",
+              channelId: "chai-notifications",
+              schedule: { at: new Date(Date.now() + 500) },
+              extra: notification.data || {},
+            },
+          ],
+        });
+
+      } catch (error) {
+        console.error("FOREGROUND LOCAL NOTIFICATION ERROR:", error);
+      }
+    }
+  )
+);
 
         // Permission
         let perm = await FirebaseMessaging.checkPermissions();

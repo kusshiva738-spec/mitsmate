@@ -53,6 +53,13 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [taglineIndex, setTaglineIndex] = useState(0);
+  useEffect(() => {
+  const interval = setInterval(() => {
+    setTaglineIndex((prev) => (prev + 1) % rotatingTaglines.length);
+  }, 3000);
+
+  return () => clearInterval(interval);
+}, []);
 
   async function handleAuth() {
     setLoading(true);
@@ -341,21 +348,7 @@ export default function AuthPage() {
 
               {/* Automatically change tagline */}
 
-              <motion.div
-                onAnimationComplete={() => {
-                  setTaglineIndex(
-                    (prev) =>
-                      (prev + 1) % rotatingTaglines.length
-                  );
-                }}
-                animate={{ opacity: [0, 1, 0] }}
-                transition={{
-                  duration: 3,
-                  repeat: Infinity,
-                  repeatDelay: 0,
-                }}
-                className="hidden"
-              />
+             
 
               {/* Description */}
 

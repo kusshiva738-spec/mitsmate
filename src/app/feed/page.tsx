@@ -181,7 +181,7 @@ export default function FeedPage() {
 
   
 
-  <div className="flex items-center justify-between mb-1">
+  <div className="flex items-center justify-between mb-2">
     <h2 className="text-lg font-bold text-white">
       Campus Communities
     </h2>
@@ -203,7 +203,7 @@ export default function FeedPage() {
     <div className="flex w-max mits-club-track">
 
       {/* First logo sequence */}
-      <div className="flex items-center gap-8 pr-8">
+      <div className="flex items-center gap-0.5 pr-8">
 
         {/* MITS-Mate */}
         <a href="https://www.instagram.com/mits.mate/" className="flex flex-col items-center gap-2 min-w-[76px]">
@@ -504,14 +504,13 @@ export default function FeedPage() {
       </div>
 
 {/* MITS-MATE PROMOTIONAL BANNER */}
-<div className="flex items-center min-w-fit">
+<div className="w-full min-w-0">
   <img
     src="/mitsmate-banner.png"
     alt="MITS-Mate - Connect, Belong and Grow"
-    className="w-[260px] aspect-video object-cover rounded-xl border border-purple-500/40 shadow-lg shadow-purple-500/10"
+    className="block w-full h-auto aspect-video object-contain rounded-xl border border-purple-500/40 shadow-lg shadow-purple-500/10"
   />
 </div>
-
     </DashboardLayout>
   );
 }
