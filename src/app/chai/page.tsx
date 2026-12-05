@@ -112,7 +112,11 @@ function ChaiChatPanel({
     if (error) {
       setMessages((prev) => prev.filter((m) => m.id !== temp.id));
     } else {
-      setMessages((prev) => prev.map((m) => (m.id === temp.id ? data : m)));
+      // realtime may have already added the real row; avoid duplicates
+      setMessages((prev) => {
+        const withoutTemp = prev.filter((m) => m.id !== temp.id);
+        return withoutTemp.find((m) => m.id === data.id) ? withoutTemp : [...withoutTemp, data];
+      });
     }
     setSending(false);
   }
@@ -140,10 +144,9 @@ function ChaiChatPanel({
           <div>
             <p className="text-white font-semibold text-sm">{buddyName}</p>
             <p className="text-amber-300 text-xs">Decide where to meet ☕</p>
-             <p className="text-gray-400 text-xs">
-              
-                Note: Chats are not encrypted.
-              </p>
+            <p className="text-gray-400 text-xs">
+              Note: Chats are not encrypted.
+            </p>
           </div>
         </div>
         <button onClick={onClose} className="text-slate-400 hover:text-white text-lg leading-none transition-colors">✕</button>
@@ -212,9 +215,15 @@ export default function ChaiPage() {
   const [matching, setMatching]               = useState(false);
 
   const uidRef = useRef("");
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     init();
+    return () => {
+      if (channelRef.current) supabase.removeChannel(channelRef.current);
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
   }, []);
 
   async function init() {
@@ -236,7 +245,11 @@ export default function ChaiPage() {
     ]);
     setLoading(false);
 
-    const channel = supabase
+    // make sure we never end up with two channels (e.g. React strict mode)
+    if (channelRef.current) supabase.removeChannel(channelRef.current);
+    if (pollRef.current) clearInterval(pollRef.current);
+
+    channelRef.current = supabase
       .channel("chai-page")
       .on("postgres_changes", { event: "*", schema: "public", table: "chai_sessions" }, () => {
         fetchIncomingInvites(uidRef.current);
@@ -247,7 +260,10 @@ export default function ChaiPage() {
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    // fallback in case realtime misses an event; also clears expired invites
+    pollRef.current = setInterval(() => {
+      fetchIncomingInvites(uidRef.current);
+    }, 15000);
   }
 
   async function fetchAvailableStudents(uid: string) {
@@ -255,17 +271,47 @@ export default function ChaiPage() {
     setAvailableStudents((data || []).filter((u) => u.id !== uid));
   }
 
+  // FIX: the old query embedded profiles via chai_sessions_user1_id_fkey, but that FK
+  // points to auth.users (not public.profiles), so PostgREST errored and returned null.
+  // Now the sender profile is fetched separately.
   async function fetchIncomingInvites(uid: string) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("chai_sessions")
-      .select(`*, sender:profiles!chai_sessions_user1_id_fkey(id,full_name,branch,year,image_url)`)
+      .select("*")
       .eq("user2_id", uid)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .eq("is_active", true);
 
-    const valid = (data || []).filter(
-      (i) => i.expires_at && new Date(i.expires_at) > new Date()
+    if (error) {
+      console.error("fetchIncomingInvites failed:", error.message);
+      return;
+    }
+
+    const now = new Date();
+    const rows = data || [];
+    const valid = rows.filter((i) => !i.expires_at || new Date(i.expires_at) > now);
+    const expired = rows.filter((i) => i.expires_at && new Date(i.expires_at) <= now);
+
+    // free up the unique (active pair) slot for expired invites
+    if (expired.length > 0) {
+      await supabase
+        .from("chai_sessions")
+        .update({ status: "expired", is_active: false })
+        .in("id", expired.map((e) => e.id));
+    }
+
+    const withSender: ChaiSession[] = await Promise.all(
+      valid.map(async (invite) => {
+        const { data: sender } = await supabase
+          .from("profiles")
+          .select("id,full_name,branch,year,image_url")
+          .eq("id", invite.user1_id)
+          .single();
+        return { ...invite, sender: sender || undefined };
+      })
     );
-    setIncomingInvites(valid);
+
+    setIncomingInvites(withSender);
   }
 
   // Fetch active sessions AND join the buddy profile so we can show name/avatar
@@ -310,58 +356,68 @@ export default function ChaiPage() {
     if (error) setOpenForChai(!next);
   }
 
-  
-async function sendInvite(receiverId: string) {
-  const { data: existing, error: checkError } = await supabase
-    .from("chai_sessions")
-    .select("*")
-    .or(
-      `and(user1_id.eq.${userId},user2_id.eq.${receiverId}),and(user1_id.eq.${receiverId},user2_id.eq.${userId})`
-    )
-    .in("status", ["pending", "accepted"])
-    .maybeSingle();
+  async function sendInvite(receiverId: string) {
+    const { data: existing, error: checkError } = await supabase
+      .from("chai_sessions")
+      .select("*")
+      .or(
+        `and(user1_id.eq.${userId},user2_id.eq.${receiverId}),and(user1_id.eq.${receiverId},user2_id.eq.${userId})`
+      )
+      .in("status", ["pending", "accepted"])
+      .eq("is_active", true)
+      .maybeSingle();
 
-  if (checkError) {
-    alert("Invite check failed: " + checkError.message);
-    return;
-  }
-
-  if (existing) {
-    if (existing.status === "accepted") {
-      await fetchActiveSessions(userId);
-      setActiveSessions((prev) => {
-        const found = prev.find((s) => s.id === existing.id);
-        if (found) setActiveChat(found);
-        return prev;
-      });
-    } else {
-      alert("Invite already exists!");
+    if (checkError) {
+      alert("Invite check failed: " + checkError.message);
+      return;
     }
-    return;
+
+    if (existing) {
+      if (existing.status === "accepted") {
+        await fetchActiveSessions(userId);
+        setActiveSessions((prev) => {
+          const found = prev.find((s) => s.id === existing.id);
+          if (found) setActiveChat(found);
+          return prev;
+        });
+        return;
+      }
+
+      // pending: if it already expired, close it and fall through to send a fresh one
+      const isExpired = existing.expires_at && new Date(existing.expires_at) <= new Date();
+      if (isExpired) {
+        await supabase
+          .from("chai_sessions")
+          .update({ status: "expired", is_active: false })
+          .eq("id", existing.id);
+      } else {
+        alert("Invite already exists!");
+        return;
+      }
+    }
+
+    // expires_at is set by the DB default (now() + 30 minutes)
+    const { data, error } = await supabase
+      .from("chai_sessions")
+      .insert({
+        user1_id: userId,
+        user2_id: receiverId,
+        initiated_by: userId,
+        type: "invite",
+        status: "pending",
+      })
+      .select()
+      .single();
+
+    if (error) {
+      alert("Invite failed: " + error.message);
+      return;
+    }
+
+    setSentInvites((prev) => [...prev, receiverId]);
+    console.log("Chai invite inserted:", data);
+    alert("Invite Sent!");
   }
-
-  const { data, error } = await supabase
-    .from("chai_sessions")
-    .insert({
-      user1_id: userId,
-      user2_id: receiverId,
-      initiated_by: userId,
-      type: "invite",
-      status: "pending",
-    })
-    .select()
-    .single();
-
-  if (error) {
-    alert("Invite failed: " + error.message);
-    return;
-  }
-
-  setSentInvites((prev) => [...prev, receiverId]);
-  console.log("Chai invite inserted:", data);
-  alert("Invite Sent!");
-}
-
 
   async function randomMatch() {
     if (availableStudents.length === 0) { alert("No students available right now ☕"); return; }
@@ -374,6 +430,7 @@ async function sendInvite(receiverId: string) {
       .select("*")
       .or(`and(user1_id.eq.${userId},user2_id.eq.${random.id}),and(user1_id.eq.${random.id},user2_id.eq.${userId})`)
       .in("status", ["pending", "accepted"])
+      .eq("is_active", true)
       .maybeSingle();
 
     if (existing) {
@@ -407,7 +464,16 @@ async function sendInvite(receiverId: string) {
   }
 
   async function acceptInvite(sessionId: string) {
-    await supabase.from("chai_sessions").update({ status: "accepted" }).eq("id", sessionId);
+    const { error } = await supabase
+      .from("chai_sessions")
+      .update({ status: "accepted" })
+      .eq("id", sessionId);
+
+    if (error) {
+      alert("Could not accept invite: " + error.message);
+      return;
+    }
+
     setIncomingInvites((prev) => prev.filter((i) => i.id !== sessionId));
     await fetchActiveSessions(userId);
     // Open chat for the just-accepted session
@@ -418,8 +484,18 @@ async function sendInvite(receiverId: string) {
     });
   }
 
+  // FIX: also set is_active = false, otherwise the unique (active pair) index
+  // blocks this pair from ever being invited again.
   async function rejectInvite(sessionId: string) {
-    await supabase.from("chai_sessions").update({ status: "rejected" }).eq("id", sessionId);
+    const { error } = await supabase
+      .from("chai_sessions")
+      .update({ status: "rejected", is_active: false })
+      .eq("id", sessionId);
+
+    if (error) {
+      alert("Could not reject invite: " + error.message);
+      return;
+    }
     setIncomingInvites((prev) => prev.filter((i) => i.id !== sessionId));
   }
 
