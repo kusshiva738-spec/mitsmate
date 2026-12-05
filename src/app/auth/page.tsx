@@ -111,52 +111,14 @@ export default function AuthPage() {
 
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
 
-        {/* Purple glow */}
+       {/* Static Purple Glow */}
+<div className="absolute -top-60 -left-60 h-[500px] w-[500px] rounded-full bg-purple-700/15" />
 
-        <motion.div
-          animate={{
-            x: [0, 120, -80, 0],
-            y: [0, -80, 60, 0],
-            scale: [1, 1.2, 0.9, 1],
-          }}
-          transition={{
-            duration: 18,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
-          className="absolute -top-60 -left-60 h-[600px] w-[600px] rounded-full bg-purple-700/20 blur-[150px]"
-        />
+{/* Static Pink Glow */}
+<div className="absolute -bottom-60 -right-60 h-[500px] w-[500px] rounded-full bg-pink-600/10" />
 
-        {/* Pink glow */}
-
-        <motion.div
-          animate={{
-            x: [0, -120, 70, 0],
-            y: [0, 70, -50, 0],
-            scale: [1, 0.9, 1.2, 1],
-          }}
-          transition={{
-            duration: 20,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
-          className="absolute -bottom-60 -right-60 h-[650px] w-[650px] rounded-full bg-pink-600/15 blur-[160px]"
-        />
-
-        {/* Orange glow */}
-
-        <motion.div
-          animate={{
-            opacity: [0.05, 0.18, 0.05],
-            scale: [0.8, 1.2, 0.8],
-          }}
-          transition={{
-            duration: 8,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
-          className="absolute left-1/2 top-1/2 h-[400px] w-[400px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-orange-500/10 blur-[130px]"
-        />
+{/* Static Orange Glow */}
+<div className="absolute left-1/2 top-1/2 h-[300px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-orange-500/10" />
 
         {/* Grid */}
 
