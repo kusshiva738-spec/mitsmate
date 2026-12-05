@@ -310,37 +310,58 @@ export default function ChaiPage() {
     if (error) setOpenForChai(!next);
   }
 
-  async function sendInvite(receiverId: string) {
-    setSentInvites((prev) => [...prev, receiverId]);
+  
+async function sendInvite(receiverId: string) {
+  const { data: existing, error: checkError } = await supabase
+    .from("chai_sessions")
+    .select("*")
+    .or(
+      `and(user1_id.eq.${userId},user2_id.eq.${receiverId}),and(user1_id.eq.${receiverId},user2_id.eq.${userId})`
+    )
+    .in("status", ["pending", "accepted"])
+    .maybeSingle();
 
-    const { data: existing } = await supabase
-      .from("chai_sessions")
-      .select("*")
-      .or(`and(user1_id.eq.${userId},user2_id.eq.${receiverId}),and(user1_id.eq.${receiverId},user2_id.eq.${userId})`)
-      .in("status", ["pending", "accepted"])
-      .maybeSingle();
-
-    if (existing) {
-      if (existing.status === "accepted") {
-        await fetchActiveSessions(userId); // ensure buddy info is loaded
-        setActiveSessions((prev) => {
-          const found = prev.find((s) => s.id === existing.id);
-          if (found) setActiveChat(found);
-          return prev;
-        });
-      }
-      return;
-    }
-
-    const { error } = await supabase.from("chai_sessions").insert({
-      user1_id: userId, user2_id: receiverId,
-      initiated_by: userId, type: "invite", status: "pending",
-    });
-    if (error) {
-      setSentInvites((prev) => prev.filter((id) => id !== receiverId));
-      alert(error.message);
-    }
+  if (checkError) {
+    alert("Invite check failed: " + checkError.message);
+    return;
   }
+
+  if (existing) {
+    if (existing.status === "accepted") {
+      await fetchActiveSessions(userId);
+      setActiveSessions((prev) => {
+        const found = prev.find((s) => s.id === existing.id);
+        if (found) setActiveChat(found);
+        return prev;
+      });
+    } else {
+      alert("Invite already exists!");
+    }
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from("chai_sessions")
+    .insert({
+      user1_id: userId,
+      user2_id: receiverId,
+      initiated_by: userId,
+      type: "invite",
+      status: "pending",
+    })
+    .select()
+    .single();
+
+  if (error) {
+    alert("Invite failed: " + error.message);
+    return;
+  }
+
+  setSentInvites((prev) => [...prev, receiverId]);
+  console.log("Chai invite inserted:", data);
+  alert("Invite Sent!");
+}
+
 
   async function randomMatch() {
     if (availableStudents.length === 0) { alert("No students available right now ☕"); return; }
