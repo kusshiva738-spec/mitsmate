@@ -59,12 +59,17 @@ export default function SetupPage() {
     return;
   }
 
-  const validYears = ["1", "2", "3", "4"];
+ const validYears = [
+  "2019", "2020", "2021", "2022",
+  "2023", "2024", "2025", "2026",
+  "2027", "2028", "2029", "2030",
+  "2031", "2032", "2033"
+];
 
-  if (!validYears.includes(year)) {
-    alert("Select valid year");
-    return;
-  }
+if (!validYears.includes(year)) {
+  alert("Select valid passing year");
+  return;
+}
 
   const { error } = await supabase
     .from("profiles")
