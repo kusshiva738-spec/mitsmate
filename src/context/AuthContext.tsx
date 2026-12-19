@@ -182,6 +182,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               ) {
                 router.push(`/chai/${data.sessionId}`);
               }
+              //yha se
+                else if (data.type === "chat_message" && data.chat_id) {
+        router.push(`/chats/${data.chat_id}`);
+      }
+      //yha tak
             }
           )
         );
